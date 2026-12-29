@@ -791,7 +791,7 @@ function renderRefCard(r) {
   return `
     <div class="ref-card" onclick="openLb(${lbId})" title="${esc(r.desc || r.name)}">
       <div class="ref-img-box">
-        <img src="${src}" loading="lazy" alt="${esc(r.name)}" />
+        <img loading="lazy" src="${src}" loading="lazy" alt="${esc(r.name)}" />
         <span class="pic-tag">Pic ${r.pic_num}</span>
       </div>
       <div class="ref-meta">
@@ -883,7 +883,7 @@ function renderSpecContent() {
         const lbId = regLb(b.img_key, cap);
         return `
           <div class="bank-card" onclick="openLb(${lbId})">
-            <img src="${src}" loading="lazy" alt="${esc(b.name)}" />
+            <img loading="lazy" src="${src}" loading="lazy" alt="${esc(b.name)}" />
             <div class="bank-card-body">
               <span class="badge ${roleBadgeClass(b.role)}">${esc(b.role)}</span>
               <div class="bank-card-title">${esc(b.name)}</div>
@@ -957,14 +957,14 @@ function renderMain() {
                 <span class="pane-pill pill-proxy">Proxy Condition (&lt;Video 1&gt;)</span>
                 <span id="heroProxyMeta">${curClip ? `${curClip.proxy_dur.toFixed(2)}s · ${esc(curClip.proxy_res)}` : ""}</span>
               </div>
-              <video id="heroProxyVideo" controls muted playsinline preload="metadata" src="${curClip?.proxy_exists ? getVideoUrl(curClip.proxy_rel) : ""}"></video>
+              <video id="heroProxyVideo" controls muted playsinline preload="metadata" poster="${curClip?.proxy_exists ? `posters/${ep.ep_id}/${curClip.shot_id}_proxy.jpg` : ""}" src="${curClip?.proxy_exists ? getVideoUrl(curClip.proxy_rel) : ""}"></video>
             </div>
             <div class="video-pane">
               <div class="video-pane-bar">
                 <span class="pane-pill pill-final">Final Generated Output</span>
                 <span id="heroFinalMeta">${curClip ? `${curClip.dur.toFixed(2)}s · ${esc(curClip.res)}` : ""}</span>
               </div>
-              <video id="heroVideo" controls playsinline preload="metadata" src="${curClip?.exists ? getVideoUrl(curClip.mp4_rel) : ""}"></video>
+              <video id="heroVideo" controls playsinline preload="metadata" poster="${curClip?.exists ? `posters/${ep.ep_id}/${curClip.shot_id}_final.jpg` : ""}" src="${curClip?.exists ? getVideoUrl(curClip.mp4_rel) : ""}"></video>
             </div>
           </div>
           <div class="player-controls">
@@ -1032,14 +1032,14 @@ function renderMain() {
                 <span class="pane-pill pill-proxy">Proxy Condition (&lt;Video 1&gt;)</span>
                 <span>${esc(c.proxy_res)} · ${c.proxy_dur.toFixed(2)}s · ${c.proxy_size_kb} KB</span>
               </div>
-              <video id="proxy-${sidEsc}" controls loop muted preload="metadata" playsinline src="${getVideoUrl(c.proxy_rel)}"></video>
+              <video id="proxy-${sidEsc}" controls loop muted preload="none" playsinline poster="posters/${esc(ep.ep_id)}/${sidEsc}_proxy.jpg" src="${getVideoUrl(c.proxy_rel)}"></video>
             </div>
             <div class="video-pane">
               <div class="video-pane-bar">
                 <span class="pane-pill pill-final">Final Generated Output</span>
                 <span>${esc(c.res)} · ${c.dur.toFixed(2)}s · ${c.size_kb} KB</span>
               </div>
-              <video id="vid-${sidEsc}" controls loop preload="metadata" playsinline src="${getVideoUrl(c.mp4_rel)}"></video>
+              <video id="vid-${sidEsc}" controls loop preload="none" playsinline poster="posters/${esc(ep.ep_id)}/${sidEsc}_final.jpg" src="${getVideoUrl(c.mp4_rel)}"></video>
             </div>
           </div>
           <div class="sync-bar">
@@ -1323,7 +1323,7 @@ function updateLiveSyncBox() {
       const lbId = regLb(r.img_key, cap);
       return `
         <div class="mini-ref" onclick="openLb(${lbId})">
-          <img src="${src}" alt="${esc(r.name)}" />
+          <img loading="lazy" src="${src}" alt="${esc(r.name)}" />
           <div class="mini-ref-cap">P${r.pic_num} ${esc(r.name)}</div>
         </div>
       `;
@@ -1348,11 +1348,13 @@ function playPlaylistAt(idx, autoplay) {
   const prevRate = (heroVid && heroVid.playbackRate) || 1.0;
 
   if (heroVid) {
+    heroVid.poster = `posters/${ep.ep_id}/${c.shot_id}_final.jpg`;
     heroVid.src = getVideoUrl(c.mp4_rel);
     heroVid.currentTime = 0;
     heroVid.playbackRate = prevRate;
   }
   if (heroProxy && c.proxy_exists) {
+    heroProxy.poster = `posters/${ep.ep_id}/${c.shot_id}_proxy.jpg`;
     heroProxy.src = getVideoUrl(c.proxy_rel);
     heroProxy.currentTime = 0;
     heroProxy.playbackRate = prevRate;
