@@ -1,5 +1,772 @@
 <!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title></title></head>
-<body></body>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>长视频 Benchmark 指标全景与盲区实证分析</title>
+<style>
+:root {
+  --bg: #f7f8fa;
+  --card: #ffffff;
+  --ink: #111827;
+  --sub: #4b5563;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --line2: #d1d5db;
+  --blue: #2563eb;
+  --blue-bg: #eff6ff;
+  --red: #dc2626;
+  --red-bg: #fef2f2;
+  --amber: #b45309;
+  --amber-bg: #fffbeb;
+  --green: #047857;
+  --green-bg: #ecfdf5;
+  --purple: #7c3aed;
+  --purple-bg: #f5f3ff;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+/* Sticky minimalist nav */
+.nav {
+  position: sticky; top: 0; z-index: 30;
+  background: rgba(255,255,255,.94); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 24px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+}
+.nav-title { font-weight: 700; font-size: 15px; color: var(--ink); }
+.nav-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.nav-links a {
+  text-decoration: none; color: var(--sub); font-size: 13px; font-weight: 600;
+  padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: #fff;
+  transition: .15s;
+}
+.nav-links a:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-bg); }
+
+.page { max-width: 1120px; margin: 0 auto; padding: 28px 22px 72px; }
+
+/* Hero */
+.hero { margin-bottom: 28px; }
+.hero h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: -.3px; line-height: 1.3; }
+.hero p { margin: 0; color: var(--sub); font-size: 15px; }
+.axes {
+  margin-top: 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+}
+@media (max-width: 780px) { .axes { grid-template-columns: 1fr; } }
+.axis-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px 15px; border-top: 3px solid var(--blue);
+}
+.axis-card.b { border-top-color: var(--purple); }
+.axis-card.c { border-top-color: var(--amber); }
+.axis-card b { display: block; font-size: 14px; margin-bottom: 3px; }
+.axis-card span { font-size: 13px; color: var(--sub); }
+
+/* Section headers */
+.sec-head {
+  margin: 40px 0 16px; padding-bottom: 8px; border-bottom: 2px solid var(--ink);
+  display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+}
+.sec-head h2 { margin: 0; font-size: 20px; }
+.sec-head .sub { font-size: 13px; color: var(--muted); }
+
+.dim-divider {
+  margin: 34px 0 14px; display: flex; align-items: center; gap: 10px;
+}
+.dim-tag {
+  font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px;
+  background: var(--blue-bg); color: var(--blue); border: 1px solid #bfdbfe;
+}
+.dim-tag.b { background: var(--purple-bg); color: var(--purple); border-color: #ddd6fe; }
+.dim-tag.c { background: var(--amber-bg); color: var(--amber); border-color: #fde68a; }
+.dim-divider h3 { margin: 0; font-size: 17px; }
+
+/* Metric Cards & Tables */
+.bm-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  margin-bottom: 18px; overflow: hidden;
+}
+.bm-head {
+  padding: 13px 18px; background: #fafbfc; border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+}
+.bm-head h3 { margin: 0; font-size: 16px; }
+.bm-meta { font-size: 12.5px; color: var(--muted); }
+
+.tbl-wrap { overflow-x: auto; }
+table.mtbl {
+  width: 100%; border-collapse: collapse; font-size: 13px;
+}
+table.mtbl th, table.mtbl td {
+  padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top;
+}
+table.mtbl th {
+  background: #f9fafb; color: var(--sub); font-weight: 700; font-size: 12px; white-space: nowrap;
+}
+table.mtbl tr:last-child td { border-bottom: none; }
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px; background: #f3f4f6; color: #1f2937; padding: 1px 5px; border-radius: 4px;
+}
+
+.badge {
+  display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 8px;
+  border-radius: 999px; white-space: nowrap;
+}
+.b-llm { background: var(--purple-bg); color: var(--purple); border: 1px solid #ddd6fe; }
+.b-auto { background: var(--blue-bg); color: var(--blue); border: 1px solid #bfdbfe; }
+.b-ok { background: var(--green-bg); color: var(--green); }
+.b-warn { background: var(--amber-bg); color: var(--amber); }
+.b-fail { background: var(--red-bg); color: var(--red); }
+
+.summary-callout {
+  background: #fff; border: 1px solid var(--line2); border-left: 4px solid var(--red);
+  border-radius: 10px; padding: 14px 18px; margin-top: 14px;
+}
+.summary-callout b { color: var(--red); }
+.summary-callout ul { margin: 6px 0 0; padding-left: 20px; }
+.summary-callout li { margin: 4px 0; font-size: 13.8px; }
+
+/* Evidence Example Cards */
+.ex-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px 20px; margin-bottom: 22px;
+  box-shadow: 0 2px 10px rgba(17,24,39,.04);
+}
+.ex-top {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px;
+  margin-bottom: 10px;
+}
+.ex-top h4 { margin: 0; font-size: 16.5px; color: var(--ink); }
+.score-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 8px;
+  background: var(--red-bg); color: var(--red); border: 1px solid #fecaca;
+}
+.ex-verdict {
+  font-size: 13.8px; color: var(--sub); margin: 0 0 14px;
+  padding: 8px 12px; background: #f9fafb; border-radius: 8px; border-left: 3px solid var(--line2);
+}
+.ex-verdict b { color: var(--ink); }
+
+/* Image Grids */
+.row-label {
+  font-size: 12.5px; font-weight: 700; color: var(--sub);
+  margin: 12px 0 6px; display: flex; align-items: center; gap: 8px;
+}
+.row-label .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.dot-good { background: var(--green); }
+.dot-bad { background: var(--red); }
+.dot-warn { background: var(--amber); }
+
+.img-grid { display: grid; gap: 10px; }
+.g2 { grid-template-columns: repeat(2, 1fr); }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+.g4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 780px) { .g2, .g3, .g4 { grid-template-columns: repeat(2, 1fr); } }
+
+.fig {
+  margin: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: #fff;
+  display: flex; flex-direction: column;
+}
+.fig.hi-bad { border: 2px solid #f87171; }
+.fig.hi-good { border: 2px solid #34d399; }
+.fig.hi-warn { border: 2px solid #fbbf24; }
+.fig img {
+  width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; cursor: zoom-in;
+  background: #111;
+}
+.fig figcaption {
+  padding: 7px 9px; font-size: 12px; line-height: 1.45; color: var(--sub);
+  border-top: 1px solid var(--line);
+}
+.fig figcaption b { color: var(--ink); display: block; margin-bottom: 1px; }
+.fig.hi-bad figcaption b { color: var(--red); }
+.fig.hi-good figcaption b { color: var(--green); }
+.fig.hi-warn figcaption b { color: var(--amber); }
+
+.takeaway {
+  margin: 14px 0 0; padding-left: 18px; font-size: 13.6px; color: var(--ink);
+}
+.takeaway li { margin: 4px 0; }
+.takeaway code { background: #fef2f2; color: #b91c1c; }
+
+/* Lightbox */
+.lightbox {
+  position: fixed; inset: 0; z-index: 90; background: rgba(17,24,39,.88);
+  display: none; align-items: center; justify-content: center; flex-direction: column;
+  padding: 20px; cursor: zoom-out;
+}
+.lightbox.open { display: flex; }
+.lightbox img { max-width: 94vw; max-height: 82vh; border-radius: 8px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+.lightbox p { color: #f3f4f6; margin-top: 12px; font-size: 14px; text-align: center; max-width: 820px; }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-title">长视频 Benchmark 指标与盲区审计</div>
+  <div class="nav-links">
+    <a href="#metrics">一、三大 Benchmark 全部指标</a>
+    <a href="#dim-a">a. 剧本控制盲区</a>
+    <a href="#dim-b">b. 重访一致盲区</a>
+    <a href="#dim-c">c. 状态演化盲区</a>
+  </div>
+</nav>
+
+<main class="page">
+  <header class="hero">
+    <h1>三大长视频 Benchmark 指标全景与盲区图片实证</h1>
+    <p>系统梳理 <b>ViMax-Bench</b>、<b>LongStory-Online</b>、<b>EntityBench</b> 的全部指标（含自动特征分与 LLM-as-a-Judge），并以实拍截图指出它们在以下三个核心问题上的失效点：</p>
+    <div class="axes">
+      <div class="axis-card">
+        <b>a. 控制（Control）</b>
+        <span>剧情、动作、景别、道具交互是否真正 follow 剧本？</span>
+      </div>
+      <div class="axis-card b">
+        <b>b. 一致（Invariant Revisit）</b>
+        <span>重访同一场景/角色时，「不该变」的实体与背景是否保持一致？</span>
+      </div>
+      <div class="axis-card c">
+        <b>c. 演化（State Evolution）</b>
+        <span>重访且发生 state change 时，「该变」的实体与背景是否正确演化？</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== PART 1: ALL METRICS ==================== -->
+  <section id="metrics">
+    <div class="sec-head">
+      <h2>一、三大 Benchmark 全部指标清单（自动指标 + LLM-as-a-Judge）</h2>
+      <span class="sub">逐项标注评测机制与对 a / b / c 的覆盖能力</span>
+    </div>
+
+    <!-- 1. ViMax-Bench -->
+    <div class="bm-card">
+      <div class="bm-head">
+        <h3>1. ViMax-Bench</h3>
+        <span class="bm-meta">多镜头叙事基准（Type A 跨场主体 / Type B 固定 3D 空间 / Type C 双人交互）</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="mtbl">
+          <thead>
+            <tr><th>指标名</th><th>类型</th><th>计算方式 / 评判对象</th><th>a. 控制</th><th>b. 重访一致</th><th>c. 状态演化</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>ViCLIP</code> (IC / CC / GC / Adjacent)</td>
+              <td><span class="badge b-auto">自动特征</span></td>
+              <td>整帧 ViCLIP 视频向量余弦相似度（镜内 IC / 跨场 CC / 全局 GC / 相邻）</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-warn">仅全局画面</span></td>
+              <td><span class="badge b-fail">反向惩罚演化</span></td>
+            </tr>
+            <tr>
+              <td><code>DINO ViT-B/16</code> (IC / CC / GC / Adjacent)</td>
+              <td><span class="badge b-auto">自动特征</span></td>
+              <td>整帧 DINOv1 结构特征余弦相似度（无目标检测与抠图）</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-warn">仅全局画面</span></td>
+              <td><span class="badge b-fail">反向惩罚演化</span></td>
+            </tr>
+            <tr>
+              <td><code>CLIP ViT-L/14</code> (IC / CC / GC / Adjacent)</td>
+              <td><span class="badge b-auto">自动特征</span></td>
+              <td>整帧 CLIP 语义特征余弦相似度</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-warn">仅全局画面</span></td>
+              <td><span class="badge b-fail">反向惩罚演化</span></td>
+            </tr>
+            <tr>
+              <td><code>viclip_text_align</code></td>
+              <td><span class="badge b-auto">自动图文</span></td>
+              <td>镜头视频与文本的 ViCLIP 余弦相似度（实测仅 ~0.09–0.16）</td>
+              <td><span class="badge b-fail">严重倒挂</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+            </tr>
+            <tr>
+              <td><code>aesthetic_quality</code></td>
+              <td><span class="badge b-auto">自动画质</span></td>
+              <td>LAION 美学评分（仅看单帧好不好看）</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+            </tr>
+            <tr>
+              <td><i>无视频级 LLM-as-a-Judge 指标</i></td>
+              <td><span class="badge b-llm">LLM Judge</span></td>
+              <td>论文仅在文本分镜/生成选优(Best-of-n)用 VLM，成片评测依赖上述自动分 + 人工盲测</td>
+              <td><span class="badge b-fail">缺失</span></td>
+              <td><span class="badge b-fail">缺失</span></td>
+              <td><span class="badge b-fail">缺失</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 2. LongStory-Online -->
+    <div class="bm-card">
+      <div class="bm-head">
+        <h3>2. LongStory-Online（Agentic-LongLive 评测体系）</h3>
+        <span class="bm-meta">25 故事 / 857 镜 · 默认 VLM 裁判：Gemini 3.8 Flash（4 帧/镜 + 成对比较）</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="mtbl">
+          <thead>
+            <tr><th>指标名</th><th>类型</th><th>计算方式 / 评判对象</th><th>a. 控制</th><th>b. 重访一致</th><th>c. 状态演化</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>State</code></td>
+              <td><span class="badge b-llm">LLM Judge</span></td>
+              <td>4 帧逐镜核查预设持久状态清单：<code>confirmed / (confirmed + contradicted)</code>，<b>跳过 not_visible</b></td>
+              <td><span class="badge b-warn">仅预设项</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-warn">有 not_visible 逃逸</span></td>
+            </tr>
+            <tr>
+              <td><code>Identity</code></td>
+              <td><span class="badge b-llm">LLM Judge</span></td>
+              <td>单镜二值判断主角是否符合文字设定（允许换装；<b>不看场景、不管伪影、不看配角</b>）</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-fail">极易虚高</span></td>
+              <td><span class="badge b-fail">僵化不换装反占优</span></td>
+            </tr>
+            <tr>
+              <td><code>Same prot.</code></td>
+              <td><span class="badge b-llm">LLM Judge</span></td>
+              <td>与首次出场镜成对评 1–5 分 <code>(r-1)/4</code>（仅测唯一主角；实测 Flash 极少给 5，封顶 75%）</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-warn">仅单主角</span></td>
+              <td><span class="badge b-warn">忽略配角/道具</span></td>
+            </tr>
+            <tr>
+              <td><code>Revisit</code> / <code>Place cont.</code></td>
+              <td><span class="badge b-llm">LLM Judge</span></td>
+              <td>重访镜对（2 帧/镜）评 <code>place</code> 1–5 分 <code>(r-1)/4</code>；同时记 <code>person</code> 评语但未解耦演化</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-ok">场景较好</span></td>
+              <td><span class="badge b-fail">未区分合理演化</span></td>
+            </tr>
+            <tr>
+              <td><code>Location</code> / <code>Framing</code> / <code>Content</code></td>
+              <td><span class="badge b-llm">LLM Judge</span></td>
+              <td>场景归属（二值）/ 景别视角（二值）/ 剧情内容（0/1/2 三档粗评）</td>
+              <td><span class="badge b-ok">粗粒度控制</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+            </tr>
+            <tr>
+              <td><code>Artifacts (↓)</code></td>
+              <td><span class="badge b-llm">LLM Judge</span></td>
+              <td>单镜二值判定严重崩坏（重影/肢体融化/卡死），对道具乱码文字易漏检</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+            </tr>
+            <tr>
+              <td><code>Imaging</code> / <code>Imaging drift</code> / <code>MIR</code></td>
+              <td><span class="badge b-auto">自动视觉</span></td>
+              <td>VBench MUSIQ 画质 / 末分钟减首分钟画质衰减 / ArcFace 人脸相似度（非人主角失效）</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-warn">仅真人人脸</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 3. EntityBench -->
+    <div class="bm-card">
+      <div class="bm-head">
+        <h3>3. EntityBench（三支柱体系 · 源码核查：state-change 逻辑 0 行）</h3>
+        <span class="bm-meta">Easy / Medium / Hard（10–50 镜） · 默认 VLM 裁判：Gemini 2.5 Pro</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="mtbl">
+          <thead>
+            <tr><th>支柱与指标名</th><th>类型</th><th>计算方式 / 评判对象</th><th>a. 控制</th><th>b. 重访一致</th><th>c. 状态演化</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Pillar 1 · VBench</b> (6 项)<br/><code>subject / flicker / motion / dynamic / aesthetic / imaging</code></td>
+              <td><span class="badge b-auto">自动视觉</span></td>
+              <td>单镜主体稳定、防闪烁、运动流畅、动态度、美学、MUSIQ，<b>完全不读取剧本</b></td>
+              <td><span class="badge b-fail">零剧本感知</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+            </tr>
+            <tr>
+              <td><b>Pillar 2 · DINOv2</b><br/><code>cs_face</code> / <code>cs_object</code> / <code>gap_decay</code></td>
+              <td><span class="badge b-auto">检测+特征</span></td>
+              <td>GroundingDINO+CLIP 抠出实体框，算全片所有出现帧到<b>单一静态质心</b>的 DINOv2 余弦均值</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-warn">受光照误伤</span></td>
+              <td><span class="badge b-fail">反向惩罚演化</span></td>
+            </tr>
+            <tr>
+              <td><b>Pillar 2 · DINOv2 边界</b><br/><code>cs_transition_boundary</code></td>
+              <td><span class="badge b-auto">自动特征</span></td>
+              <td>非切场相邻两镜「末帧 vs 首帧」整帧 DINOv2 相似度（惩罚正常正反打/切景别）</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-fail">误伤剪辑</span></td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+            </tr>
+            <tr>
+              <td><b>Pillar 2 · Cross-shot VLM</b><br/><code>llm_face</code> (脸/发/衣/体)<br/><code>llm_object</code> (形/色/比/细)<br/><code>llm_scene</code> (布局/光色/地标/视角)</td>
+              <td><span class="badge b-llm">LLM Judge</span></td>
+              <td>以质心代表图作锚点成对送 Gemini-2.5-Pro，Prompt 明确要求 <code>10 = identical across all images</code>（含服装与色彩）</td>
+              <td><span class="badge b-fail">不覆盖</span></td>
+              <td><span class="badge b-ok">语义较准</span></td>
+              <td><span class="badge b-fail">Prompt 明确扣演化</span></td>
+            </tr>
+            <tr>
+              <td><b>Pillar 3 · Intra-shot Alignment</b><br/><code>presence</code> / <code>fidelity</code> / <code>action</code></td>
+              <td><span class="badge b-llm">检测+LLM</span></td>
+              <td>单镜孤立评测：GroundingDINO 存在性 + 单抠图对齐静态描述 + <b>5 帧 2×3 静态拼图</b>判动作</td>
+              <td><span class="badge b-warn">仅单镜静态</span></td>
+              <td><span class="badge b-fail">无跨镜记忆</span></td>
+              <td><span class="badge b-fail">无状态持久化</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="summary-callout">
+      <b>一句话总结三大核心短板：</b>
+      <ul>
+        <li><b>a. 控制盲区：</b>ViMax 的 <code>viclip_text_align</code> 严重倒挂；EntityBench P1/P2 零剧本感知、P3 只看单镜 5 帧静态拼图；LongStory-Online 仅靠粗粒度 <code>Content</code>（0/1/2）。</li>
+        <li><b>b. 重访一致盲区：</b>LongStory-Online 的 LLM <code>Identity</code> 脱离场景/画质导致虚高（崩坏也能 100%），且只评单一主角忽略配角；EntityBench 的 DINOv2 把正常跨光影转场误伤成身份崩坏。</li>
+        <li><b>c. 状态演化盲区：</b>ViMax 全局 <code>CC/GC</code> 与 EntityBench 静态质心（含 <code>llm_face/object</code>）<b>都在反向惩罚合理演化</b>；LongStory-Online 的 <code>State</code> 存在 <code>not_visible</code> 逃逸漏洞。</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ==================== PART 2: VISUAL COUNTEREXAMPLES ==================== -->
+  <section id="evidence">
+    <div class="sec-head">
+      <h2>二、核心图片反证（6 个典型案例，点击任意截图可放大）</h2>
+      <span class="sub">全部截取自真实评测视频，对照实际得分直指指标失效点</span>
+    </div>
+
+    <!-- DIMENSION A -->
+    <div class="dim-divider" id="dim-a">
+      <span class="dim-tag">a. 控制（Control）</span>
+      <h3>剧情、动作与道具交互有没有真正 Follow 剧本？</h3>
+    </div>
+
+    <!-- Example 1 -->
+    <article class="ex-card">
+      <div class="ex-top">
+        <h4>例 1 · ViMax-Bench：<code>viclip_text_align</code> 严重倒挂——女侦探变男、密室变走廊反而拿第 1 名</h4>
+        <span class="score-pill">Type C TextAlign: LongLive 0.1136 (#1) &gt; Ours 0.0989 (#3)</span>
+      </div>
+      <p class="ex-verdict"><b>剧本原文要求：</b>Type C S07 要求「女侦探 Mira 举起装门禁卡的透明物证袋」、S12 要求「桌上留着黑白平面图、递交白收据」；Type B S12 要求「砖木密室右墙三格彩片面板插满彩片」。<br/><b>指标不足（未体现 a. 控制）：</b><code>viclip_text_align</code> 只看关键词共现，看不出女侦探性别突变、平面图变旅游图和密室变白墙走廊，排序彻底倒挂。</p>
+
+      <div class="row-label"><span class="dot dot-good"></span>Type C（侦探问询室）：S07 举门禁卡物证袋 &amp; S12 越桌递交收据（Ours vs LongLive-RL Online）</div>
+      <div class="img-grid g4">
+        <figure class="fig hi-good">
+          <img src="imgs/c1_vc7_ours.jpg" alt="Type C S07 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · S07（Text 仅 0.0989）</b>女侦探 Mira 身份稳定，准确举起透明物证袋里的门禁卡。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c1_vc7_longlive.jpg" alt="Type C S07 LongLive" onclick="zoom(this)" />
+          <figcaption><b>LongLive · S07（Text 0.1136 #1!）</b>女侦探直接变成穿绿毛衣的年轻男人！性别与身份彻底崩坏。</figcaption>
+        </figure>
+        <figure class="fig hi-good">
+          <img src="imgs/c1_vc12_ours.jpg" alt="Type C S12 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · S12（严格按剧本）</b>桌保留黑白社区平面图，Jordan 越桌递交白色收据条。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c1_vc12_longlive.jpg" alt="Type C S12 LongLive" onclick="zoom(this)" />
+          <figcaption><b>LongLive · S12（Text 仍拿 #1）</b>黑白平面图突变成彩色旅游公路图，凭空冒出单反相机。</figcaption>
+        </figure>
+      </div>
+
+      <div class="row-label"><span class="dot dot-warn"></span>Type B（密室逃脱）S12「右墙三格彩片面板接驳线缆」：Ours 排倒数第 1（0.1064），穿帮的两家反而更高</div>
+      <div class="img-grid g3">
+        <figure class="fig hi-good">
+          <img src="imgs/c1_vb12_ours.jpg" alt="Type B S12 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours（Text 0.1064 · 倒数第 1!）</b>砖木密室一致，三格彩片面板、Jonas 坐矮凳与三人站位精准。</figcaption>
+        </figure>
+        <figure class="fig hi-warn">
+          <img src="imgs/c1_vb12_worldmax.jpg" alt="Type B S12 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax（Text 0.1161 · #1!）</b>三格彩片面板消失变成大密码盘，人物姿态错位。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c1_vb12_longlive.jpg" alt="Type B S12 LongLive" onclick="zoom(this)" />
+          <figcaption><b>LongLive（Text 0.1110 &gt; Ours!）</b>直接跳进现代白墙办公室走廊插家用电源插座！</figcaption>
+        </figure>
+      </div>
+    </article>
+
+    <!-- Example 2 -->
+    <article class="ex-card">
+      <div class="ex-top">
+        <h4>例 2 · EntityBench：Pillar 1 (VBench) &amp; Pillar 2 (DINOv2) 零剧本感知，跑偏场景完全漏网</h4>
+        <span class="score-pill">M1 跑偏无惩罚 · 且 000020ca dynamic=0.0 仍拿 VBench 0.975+</span>
+      </div>
+      <p class="ex-verdict"><b>剧本原文要求：</b>EntityBench M1 <code>002_001</code> 要求「Julian 在阴暗厨房水槽边洗手，台面有铜水壶」；<code>004_001</code> 要求「堆满木箱的昏暗斜顶木阁楼内手持红柱蜡烛」。<br/><b>指标不足（未体现 a. 控制）：</b>Pillar 1 (VBench) 和 Pillar 2 (DINOv2) 完全不核对场景与事件；方法干脆「赖在原书房不切场」，反而在画面风格和 DINO 质心上比忠实切场的方法更占便宜。</p>
+
+      <div class="img-grid g4">
+        <figure class="fig hi-good">
+          <img src="imgs/c2_m1_2_ours.jpg" alt="M1 002_001 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · M1 002_001（剧本：暗厨房洗手）</b>忠实切入冷暗厨房水槽+铜水壶洗手，反因冷光被 <code>cs_face</code> 打全场最低 0.272！</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c2_m1_2_longlive.jpg" alt="M1 002_001 LongLive" onclick="zoom(this)" />
+          <figcaption><b>LongLive · M1 002_001（严重跑偏）</b>没有厨房、没有水槽，人仍卡在书架前摆弄白骨雕塑，P1/P2 毫无察觉。</figcaption>
+        </figure>
+        <figure class="fig hi-good">
+          <img src="imgs/c2_m1_4_ours.jpg" alt="M1 004_001 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · M1 004_001（剧本：昏暗木阁楼）</b>严格切入堆满木箱的斜顶木阁楼、手持红柱蜡烛。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c2_m1_4_longlive.jpg" alt="M1 004_001 LongLive" onclick="zoom(this)" />
+          <figcaption><b>LongLive · M1 004_001（严重跑偏）</b>依旧留在带绿台灯的明亮书房，完全未进入阁楼。</figcaption>
+        </figure>
+      </div>
+      <ul class="takeaway">
+        <li>同样在 EntityBench Easy <code>000020ca</code> 上，即使整集几乎静止（<code>dynamic_degree = 0.0</code>），Pillar 1 VBench 依然给出 <code>subject_consistency = 0.975</code>、<code>flickering = 0.994</code>、<code>motion_smoothness = 0.996</code> 接近满分。</li>
+      </ul>
+    </article>
+
+    <!-- DIMENSION B -->
+    <div class="dim-divider" id="dim-b">
+      <span class="dim-tag b">b. 一致（Invariant Revisit）</span>
+      <h3>重访同一场景/角色时，「不该变」的实体与背景是否一致？</h3>
+    </div>
+
+    <!-- Example 3 -->
+    <article class="ex-card">
+      <div class="ex-top">
+        <h4>例 3 · LongStory-Online：LLM-as-a-Judge <code>Identity</code> 脱离场景与画质导致严重虚高，崩坏反而拿第一</h4>
+        <span class="score-pill">Combined Identity: WorldMax 98.1% (#1) &gt; Ours 97.7%（尽管 WorldMax Art=34%, Rev=1.2%!）</span>
+      </div>
+      <p class="ex-verdict"><b>指标不足：</b><code>Identity</code> 只看单镜「像不像主角」且忽略场景、伪影与配角；结果 WorldMax 既没画工坊又 50% 崩坏、38 镜重访全挂（<code>Revisit = 0%</code>），却靠主角僵化不变在 <code>Identity</code> 反超 Ours！</p>
+
+      <div class="row-label"><span class="dot dot-bad"></span>金缮机器人 K7（WorldMax：<code>Identity = 100.0%</code>，实际 0 镜工坊 + 50% 崩坏伪影 + S15 糊崩）</div>
+      <div class="img-grid g3">
+        <figure class="fig hi-bad">
+          <img src="imgs/c3_k7_s6_wm.jpg" alt="K7 S06 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · S06（剧本：木工坊施黑漆）</b>仍在室外市集街边，悬空画笔捅进脑袋黑方洞——<code>Identity = 100%</code>。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c3_k7_s9_wm.jpg" alt="K7 S09 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · S09（剧本：工坊照镜赏金线）</b>没有工坊、没有镜子、额头仍是黑洞——<code>Identity = 100%</code>。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c3_k7_s15_wm.jpg" alt="K7 S15 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · S15（剧本：重返晨雾广场）</b>仍在拱廊市集且裁判自评 <i>Heavy pixelation</i>，仍给 <code>person = 4/4</code>！</figcaption>
+        </figure>
+      </div>
+
+      <div class="row-label"><span class="dot dot-bad"></span>寒冬邮局 38 镜（WorldMax：<code>Revisit = 0.0%</code> / <code>Loc = 22.7%</code>，却凭全程不脱蓝大衣拿 <code>Identity = 97.3% &gt; Ours 96.4%</code>）</div>
+      <div class="img-grid g3">
+        <figure class="fig hi-bad">
+          <img src="imgs/c3_hd_s0_wm.jpg" alt="HD12 S00 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · S00（剧本：天蓝制服）</b>第 0 镜就穿了蓝派克大衣，柜台与雪地门混成一团。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c3_hd_s5_wm.jpg" alt="HD12 S05 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · S05（剧本：分拣室穿绿开衫）</b>拒绝换装、拒绝切分拣室，依旧穿蓝大衣卡在柜台。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c3_hd_s32_wm.jpg" alt="HD12 S32 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · S32（剧本：返场恢复制服）</b>38 镜结束仍死守同一件蓝大衣——反而在 <code>Identity</code> 赢了 Ours！</figcaption>
+        </figure>
+      </div>
+      <ul class="takeaway">
+        <li>补充盲区：<code>Identity</code> 与 <code>Same prot.</code> <b>只测唯一主角</b>，完全不考核寒冬邮局里老邮差 Arthur、店主 Maya 与缺耳橘猫 Barnaby 的跨场一致性；且 Gemini-3.8-Flash 几乎不给 5 分，导致 <code>Same prot.</code> 满分被压缩封顶在 75%。</li>
+      </ul>
+    </article>
+
+    <!-- Example 4 -->
+    <article class="ex-card">
+      <div class="ex-top">
+        <h4>例 4 · EntityBench：DINOv2 <code>cs_face</code> 误伤按剧本「红光→日光」转场，却看不见悬浮断头</h4>
+        <span class="score-pill">Ours H1: 同一角色切到日光马场，cs_face 暴跌至 0.216 (Silas) / 0.270 (Caleb)!</span>
+      </div>
+      <p class="ex-verdict"><b>指标不足：</b>DINOv2 抠图余弦对光照色温与景别极其敏感，把合法的场景光照变化错判成「换脸」；同时 GroundingDINO 还把非物理的 <code>object_the intense red glow</code>（红光氛围）当实体打分。</p>
+
+      <div class="row-label"><span class="dot dot-good"></span>Ours · EntityBench H1（50 镜）：人物长相与服饰完全一致，仅因按剧本从红光室切到晴天马场，DINOv2 暴跌</div>
+      <div class="img-grid g3">
+        <figure class="fig hi-good">
+          <img src="imgs/c4_h1_5_ours.jpg" alt="H1 005_003 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · 005_003（红光录音室 · 质心代表）</b>Silas（左后黑卷发棕背心）与 Caleb（右前长发胡须格子衫）。</figcaption>
+        </figure>
+        <figure class="fig hi-warn">
+          <img src="imgs/c4_h1_11_ours.jpg" alt="H1 012_011 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · 012_011（阳光马场）→ Silas = 0.216!</b>中间黑卷发棕背心 Silas 明明是同一人，仅因日光全景暴跌至全片最低。</figcaption>
+        </figure>
+        <figure class="fig hi-warn">
+          <img src="imgs/c4_h1_12_ours.jpg" alt="H1 012_012 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · 012_012（阳光马场）→ Caleb = 0.270!</b>中间格子衫胡须 Caleb 戴上牛仔帽，DINOv2 立刻给出崩坏级低分。</figcaption>
+        </figure>
+      </div>
+
+      <div class="row-label"><span class="dot dot-bad"></span>对照：LongLive-RL 在同脚本 H1 上出现悬浮断头与天空血红串色，EntityBench P1/P2 无法反映</div>
+      <div class="img-grid g2">
+        <figure class="fig hi-bad">
+          <img src="imgs/c4_h1_5_longlive.jpg" alt="H1 005_003 LongLive" onclick="zoom(this)" />
+          <figcaption><b>LongLive · 005_003（严重画质崩坏）</b>画面右侧墙边凭空飘着一颗悬浮断头，且 Caleb 换成了白衬衫。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c4_h1_1_longlive.jpg" alt="H1 012_001 LongLive" onclick="zoom(this)" />
+          <figcaption><b>LongLive · 012_001（场景串色污染）</b>晴朗户外马场天空被前一场录音室的血红灯光严重串染。</figcaption>
+        </figure>
+      </div>
+    </article>
+
+    <!-- DIMENSION C -->
+    <div class="dim-divider" id="dim-c">
+      <span class="dim-tag c">c. 演化（State Evolution）</span>
+      <h3>重访且发生 State Change 时，实体与背景是否正确演化？</h3>
+    </div>
+
+    <!-- Example 5 -->
+    <article class="ex-card">
+      <div class="ex-top">
+        <h4>例 5 · ViMax-Bench：全局 <code>DINO CC</code> 反向惩罚演化——拒绝切场与拒绝作画反而拿第 1 名</h4>
+        <span class="score-pill">Type A DINO CC: LongLive Offline 0.4122 (#1) &gt; Ours 0.3952 (#2)</span>
+      </div>
+      <p class="ex-verdict"><b>指标不足：</b>ViMax-Bench 用全局跨场特征相似度 <code>CC/GC</code> 衡量一致性。忠实执行「沙漠→霓虹雨夜天台→暴风雪」和「空白底稿→三联融合画」演化的 Ours 反而分数更低；拒绝换场景的 LongLive 却拿第一。</p>
+
+      <div class="row-label"><span class="dot dot-good"></span>Ours（DINO CC = 0.3952 排第 2）：忠实完成 4 气候切换 + 画布三联画演化 + 人物衣装恒定</div>
+      <div class="img-grid g4">
+        <figure class="fig hi-good">
+          <img src="imgs/c5_a1_ours.jpg" alt="Type A S01 Ours" onclick="zoom(this)" />
+          <figcaption><b>S01 烈日沙漠</b>空白底稿起步，绿夹克/红围巾/眼镜设定建立。</figcaption>
+        </figure>
+        <figure class="fig hi-good">
+          <img src="imgs/c5_a8_ours.jpg" alt="Type A S08 Ours" onclick="zoom(this)" />
+          <figcaption><b>S08 霓虹雨夜天台</b>彻底切入暗夜洋红青霓虹天台（大幅拉低全局 DINO CC）。</figcaption>
+        </figure>
+        <figure class="fig hi-good">
+          <img src="imgs/c5_a10_ours.jpg" alt="Type A S10 Ours" onclick="zoom(this)" />
+          <figcaption><b>S10 暴风雪三联画微距</b>防雨膜下呈现「沙漠+海浪+冰雪」完整演进，赤手执笔。</figcaption>
+        </figure>
+        <figure class="fig hi-good">
+          <img src="imgs/c5_a12_ours.jpg" alt="Type A S12 Ours" onclick="zoom(this)" />
+          <figcaption><b>S12 完工成画</b>画作与 S10 连贯收尾，女画家身份与着装全程不变。</figcaption>
+        </figure>
+      </div>
+
+      <div class="row-label"><span class="dot dot-bad"></span>LongLive-RL Offline（DINO CC = 0.4122 排第 1!）：S08 拒绝切入霓虹天台、S10 画布未演化</div>
+      <div class="img-grid g4">
+        <figure class="fig">
+          <img src="imgs/c5_a1_longlive.jpg" alt="Type A S01 LongLive" onclick="zoom(this)" />
+          <figcaption><b>S01 沙漠</b>画架左、人右的平淡构图。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c5_a8_longlive.jpg" alt="Type A S08 LongLive" onclick="zoom(this)" />
+          <figcaption><b>S08 彻底跑偏（反赚 DINO 分!）</b>根本没切到城市霓虹天台，人仍站在海边头套塑料袋！</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c5_a10_longlive.jpg" alt="Type A S10 LongLive" onclick="zoom(this)" />
+          <figcaption><b>S10 画作无演化</b>大半画布仍为空白，仅左下涂出大片红块。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c5_a12_longlive.jpg" alt="Type A S12 LongLive" onclick="zoom(this)" />
+          <figcaption><b>S12 未戴帽兜、画作跳变</b>靠画面构图雷同在全局 DINO CC 拿全场第 1。</figcaption>
+        </figure>
+      </div>
+    </article>
+
+    <!-- Example 6 -->
+    <article class="ex-card">
+      <div class="ex-top">
+        <h4>例 6 · LongStory-Online &amp; EntityBench：<code>not_visible</code> 逃逸、重访扣演化、与 EntityBench 0 行演化支持</h4>
+        <span class="score-pill">LongLive 挎包 16/16 not_visible 仍拿 State 84.4% · EntityBench 源码 state-change = 0 行</span>
+      </div>
+      <p class="ex-verdict"><b>指标不足：</b>① LongStory-Online <code>State</code> 直接剔除 <code>not_visible</code>，不拍关键道具就不扣分；② <code>Revisit</code> 评语把「修好裂口+系红丝带」当成重访漂移；③ EntityBench 源码 0 行演化支持，连剧本自带的「换穿马甲」都会被 <code>cs_face</code> / <code>llm_face</code> 静态一致性惩罚。</p>
+
+      <div class="row-label"><span class="dot dot-warn"></span>LongStory-Online 金缮机器人：S02（摔裂装碎片）→ S15（金缮修好+红丝带重返广场）</div>
+      <div class="img-grid g4">
+        <figure class="fig hi-good">
+          <img src="imgs/c6_k7_s2_ours.jpg" alt="K7 S02 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · S02（修复前）</b>湿石广场摔裂，拾陶瓷碎片装入橙色挎包。</figcaption>
+        </figure>
+        <figure class="fig hi-warn">
+          <img src="imgs/c6_k7_s15_ours.jpg" alt="K7 S15 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · S15（正确演化反被评语扣分）</b>广场完美重访，额头已修好金线并系红丝带；但 <code>Revisit 2:15</code> 记 <code>person=3</code>，理由是「有红蝴蝶结且没裂口」！</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c6_k7_s2_longlive.jpg" alt="K7 S02 LongLive" onclick="zoom(this)" />
+          <figcaption><b>LongLive · S02（挎包逃逸）</b>挎包变成橙色围兜，<code>satchel_contents</code> 全片 16/16 判 <code>not_visible</code> 不扣分！</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c6_k7_s15_longlive.jpg" alt="K7 S15 LongLive" onclick="zoom(this)" />
+          <figcaption><b>LongLive · S15（靠逃逸拿 State 84.4%）</b>挎包彻底消失、造型变成咧嘴胖筒，却凭剔除 <code>not_visible</code> 拿 84.4% State。</figcaption>
+        </figure>
+      </div>
+
+      <div class="row-label"><span class="dot dot-good"></span>背景+实体双演化重访（寒冬邮局 S00 → S09）：<code>Revisit</code> 只粗评「同地点」，无法检验柜台不变 (b) 同时花环吹歪沾雪+女主换绿开衫 (c)</div>
+      <div class="img-grid g2">
+        <figure class="fig hi-good">
+          <img src="imgs/c6_hd_s0_ours.jpg" alt="HD12 S00 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · S00（前台初始态）</b>橡木黄铜栅栏柜台，门上花环端正居中，Clara 穿天蓝制服。</figcaption>
+        </figure>
+        <figure class="fig hi-good">
+          <img src="imgs/c6_hd_s9_ours.jpg" alt="HD12 S09 Ours" onclick="zoom(this)" />
+          <figcaption><b>Ours · S09（重访 + 背景/服饰双演化）</b>柜台结构不变 (b)，门上花环被风吹歪沾雪 + Clara 换上瓶绿开衫 (c)。</figcaption>
+        </figure>
+      </div>
+
+      <div class="row-label"><span class="dot dot-bad"></span>EntityBench Easy <code>000020ca</code>：剧本要求 Sadie 换穿 Mei 的马甲（源码 0 行演化支持），且 WorldMax 马甲来回跳变</div>
+      <div class="img-grid g4">
+        <figure class="fig">
+          <img src="imgs/c6_e0_s2_wm.jpg" alt="000020ca S02 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · Shot 02</b>Sadie 穿<b>紫底刺绣马甲</b>。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c6_e0_s5_wm.jpg" alt="000020ca S05 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · Shot 05</b>背影突变成<b>黑色暗纹马甲</b>。</figcaption>
+        </figure>
+        <figure class="fig hi-warn">
+          <img src="imgs/c6_e0_s7_wm.jpg" alt="000020ca S07 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · Shot 07</b>又跳回<b>紫底刺绣马甲</b>。</figcaption>
+        </figure>
+        <figure class="fig hi-bad">
+          <img src="imgs/c6_e0_s9_wm.jpg" alt="000020ca S09 WorldMax" onclick="zoom(this)" />
+          <figcaption><b>WorldMax · Shot 09</b>第三次跳回<b>黑色暗纹马甲</b> + 背景突变成屏风。</figcaption>
+        </figure>
+      </div>
+      <ul class="takeaway">
+        <li><b>设计启示：</b>要真正测清 (a)(b)(c)，评测必须对每个重访镜头显式拆分 <b>Invariant Set（应不变的骨架/地标/身份）</b> 与 <b>Delta Set（应演化并持久化的状态改变）</b>，并且把「剧本要求展示却未拍到」记作控制扣分，堵死 <code>not_visible</code> 逃逸口。</li>
+      </ul>
+    </article>
+  </section>
+</main>
+
+<div class="lightbox" id="lb" onclick="this.classList.remove('open')">
+  <img id="lbImg" src="" alt="" />
+  <p id="lbCap"></p>
+</div>
+
+<script>
+function zoom(img) {
+  document.getElementById("lbImg").src = img.src;
+  const cap = img.parentElement.querySelector("figcaption");
+  document.getElementById("lbCap").textContent = cap ? cap.innerText : "";
+  document.getElementById("lb").classList.add("open");
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") document.getElementById("lb").classList.remove("open");
+});
+</script>
+</body>
 </html>
